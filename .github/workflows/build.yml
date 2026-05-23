@@ -1,0 +1,60 @@
+name: Build Android App
+
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 📥 Checkout code
+        uses: actions/checkout@v4
+
+      - name: ☕ Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'zulu'
+          java-version: '17'
+
+      - name: 🐦 Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+
+      - name: 📦 Install packages
+        run: flutter pub get
+
+      - name: 🔑 Decode keystore
+        run: echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 --decode > android/upload-keystore.jks
+
+      - name: 📝 Create key.properties
+        run: |
+          echo "storePassword=${{ secrets.KEYSTORE_PASSWORD }}" > android/key.properties
+          echo "keyPassword=${{ secrets.KEY_PASSWORD }}" >> android/key.properties
+          echo "keyAlias=${{ secrets.KEY_ALIAS }}" >> android/key.properties
+          echo "storeFile=upload-keystore.jks" >> android/key.properties
+
+      - name: 🔥 Create google-services.json
+        run: |
+          cat << 'EOF' > android/app/google-services.json
+          ${{ secrets.GOOGLE_SERVICES_JSON }}
+          EOF
+
+      - name: ✅ Validate google-services.json
+        run: |
+          python -c "import json; json.load(open('android/app/google-services.json'))"
+
+      - name: 🛠️ Build APK
+        run: |
+          flutter build apk --release \
+            --dart-define="GEMINI_API_KEY=${{ secrets.GEMINI_API_KEY }}" \
+            --dart-define="FIREBASE_ANDROID_API_KEY=${{ secrets.FIREBASE_ANDROID_API_KEY }}"
+
+      - name: 🚀 Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: homework-helper-app
+          path: build/app/outputs/flutter-apk/app-release.apk
